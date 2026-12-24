@@ -7,8 +7,9 @@ extends RigidBody3D
 ## Fire follows fixed rules, not a simulation: a burning piece lights the
 ## flammable pieces touching it after `spread` seconds. After `burn` seconds
 ## paper, rope and bamboo are gone; timber goes out, blackened but standing.
-## Fire weakens each time it spreads, so it can't eat a whole tower. Fire doesn't break lanterns by itself: they break when what
-## they stand on burns away and they fall, so the collapse is the payoff.
+## Fire weakens each time it spreads, so it can't eat a whole tower. Lanterns are
+## the exception: they catch from anything burning that touches them, and are
+## gone fastest of all. One that burns up where it stands lights nothing else.
 
 enum Kind { PAPER, BAMBOO, TIMBER, STONE, LANTERN, ROPE }
 
@@ -24,7 +25,7 @@ const RULES := {
 	Kind.BAMBOO: {"density": 14.0, "friction": 0.5, "burn": 4.0, "spread": 1.0, "color": Color(0.58, 0.64, 0.50)},
 	Kind.TIMBER: {"density": 28.0, "friction": 0.6, "burn": 6.0, "spread": 1.5, "chars": true, "color": Color(0.55, 0.49, 0.44)},
 	Kind.STONE: {"density": 90.0, "friction": 0.7, "burn": 0.0, "spread": 0.0, "color": Color(0.42, 0.43, 0.46)},
-	Kind.LANTERN: {"density": 8.0, "friction": 0.5, "burn": 0.0, "spread": 0.0, "color": Color(1.0, 0.62, 0.18)},
+	Kind.LANTERN: {"density": 8.0, "friction": 0.5, "burn": 1.5, "spread": 0.0, "color": Color(1.0, 0.62, 0.18)},
 	Kind.ROPE: {"density": 60.0, "friction": 0.6, "burn": 2.0, "spread": 0.4, "color": Color(0.80, 0.68, 0.45)},
 }
 ## A lantern breaks when something changes its speed this suddenly (m/s): a
@@ -33,6 +34,8 @@ const LANTERN_BREAK_SPEED := 1.8
 ## A standing lantern that ends up this much lower breaks however softly it
 ## landed, so a good shot isn't spoiled by a lucky lantern (meters).
 const LANTERN_FALL := 0.5
+## A fallen lantern that rolls this far away breaks too (meters).
+const LANTERN_ROLL := 5.0
 ## How close counts as touching, for fire (meters).
 const TOUCH := 0.06
 ## A breaking lantern lights flammable pieces within this distance (meters).
@@ -40,6 +43,8 @@ const LANTERN_FIRE_REACH := 0.4
 ## How many times fire can jump from piece to piece after a lantern lights the
 ## first one.
 const LANTERN_HEAT := 2
+## Burning pieces look for lanterns touching them this often (seconds).
+const LANTERN_CHECK := 0.25
 ## Length of wood lost to splinters where a piece snaps (meters).
 const SNAP_GAP := 0.08
 ## Neither half may be shorter than this (meters).
@@ -70,6 +75,7 @@ var _heat := 0
 var _burned_out := false
 var _burn_time := 0.0
 var _has_spread := false
+var _next_lantern_check := 0.0
 var _last_velocity := Vector3.ZERO
 var _material: StandardMaterial3D
 var _flames: CPUParticles3D
@@ -146,6 +152,9 @@ func ignite(heat := LANTERN_HEAT) -> void:
 func extinguish() -> void:
 	if not burning:
 		return
+	if kind == Kind.LANTERN:
+		remove(true)  # A lantern that has caught fire is lost either way.
+		return
 	burning = false
 	_flames.queue_free()
 
@@ -217,7 +226,7 @@ func _add_jagged_end(axis: int, side: float) -> void:
 
 
 ## Break or burn away now. A `snuffed` lantern (shot by an arrow) goes out
-## without starting a fire; one that falls or is crushed lights what's near.
+## without starting a fire, as does one that burns up where it stands; one that falls or is crushed lights what's near.
 func remove(snuffed := false) -> void:
 	if is_gone:
 		return
@@ -265,16 +274,21 @@ func touching_pieces(reach: float) -> Array[FestivalPiece]:
 func _physics_process(delta: float) -> void:
 	if is_gone:
 		return
-	if burning:
-		_burn(delta)
-	elif kind == Kind.LANTERN and _was_struck():
+	if kind == Kind.LANTERN and _was_struck():
 		remove()
+	elif burning:
+		_burn(delta)
 
 
 func _burn(delta: float) -> void:
 	_burn_time += delta
 	var rules: Dictionary = RULES[kind]
 	_material.albedo_color = (rules["color"] as Color).lerp(Color(0.08, 0.06, 0.05), clampf(_burn_time / rules["burn"], 0.0, 1.0))
+	if kind != Kind.LANTERN and _burn_time >= maxf(rules["spread"], _next_lantern_check):
+		_next_lantern_check = _burn_time + LANTERN_CHECK
+		for piece in touching_pieces(TOUCH):
+			if piece.kind == Kind.LANTERN:
+				piece.ignite(0)
 	if not _has_spread and _heat > 0 and _burn_time >= rules["spread"]:
 		_has_spread = true
 		for piece in touching_pieces(TOUCH):
@@ -285,7 +299,7 @@ func _burn(delta: float) -> void:
 			_burned_out = true
 			extinguish()
 		else:
-			remove()
+			remove(true)
 
 
 ## Did something just jolt this lantern hard: a landing, or a block on top?
@@ -299,7 +313,8 @@ func _was_struck() -> bool:
 		return false  # Swinging hard on a rope doesn't break it; hitting something does.
 	if jolt > LANTERN_BREAK_SPEED:
 		return true
-	if not on_rope and _start.origin.y - global_position.y > LANTERN_FALL and linear_velocity.length() < 0.3:
+	if not on_rope and _start.origin.y - global_position.y > LANTERN_FALL \
+			and (linear_velocity.length() < 0.3 or _start.origin.distance_to(global_position) > LANTERN_ROLL):
 		return true  # Rode the wreck down gently, but it still fell.
 	for i in state.get_contact_count():
 		if state.get_contact_impulse(i).length() / mass > LANTERN_BREAK_SPEED:

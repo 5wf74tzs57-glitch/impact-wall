@@ -20,7 +20,7 @@ signal landed
 @export var speed: float = 45.0
 ## Extra push on the broken ends when wood snaps, so a snapped post is
 ## knocked out from under its load, not left standing on its own stump.
-@export var snap_kick: float = 1.0
+@export var snap_kick: float = 3.0
 ## Share of the punch that reaches stone.
 @export var stone_share: float = 0.5
 

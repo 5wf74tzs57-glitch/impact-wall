@@ -13,7 +13,7 @@ const FINISHED := 3
 const REPEATS := 10
 ## Two winning throws per level, relative to the stage.
 const SOLUTIONS := [
-	[Vector3(-0.7, 0.6, 0.25), Vector3(1.8, 0.6, 0.25)],
+	[Vector3(-1.2, 0.6, 0.25), Vector3(2.6, 0.6, 0.25)],
 	[Vector3(-0.2, 2.8, 0.0), Vector3(0.2, 2.8, 0.0)],
 	[Vector3(-3.2, 1.2, -0.4), Vector3(2.9, 1.35, 0.1)],
 ]
@@ -161,15 +161,25 @@ func _check_rope_swings() -> void:
 		problems.append("rope: moved %.2f m, height %.2f m" % [moved, height])
 
 
-## Timber burns, then goes out blackened. Bamboo burns away.
+## Timber burns, then goes out blackened. Bamboo burns away. A lantern standing
+## on burning timber burns up; one landing on timber already alight does too.
 func _check_char() -> void:
 	await _clear_stage()
 	var timber := _block(FestivalPiece.Kind.TIMBER, Vector3(-1.0, 0.75, 0.0), Vector3(0.3, 1.5, 0.5))
 	var bamboo := _block(FestivalPiece.Kind.BAMBOO, Vector3(1.0, 0.75, 0.0), Vector3(0.3, 1.5, 0.5))
+	var lantern := _block(FestivalPiece.Kind.LANTERN, Vector3(-1.0, 1.75, 0.0), FestivalLevels.LANTERN_SIZE)
 	await _frames(2)
-	timber.ignite()
+	timber.ignite(0)  # Even a fire too weak to spread any further.
 	bamboo.ignite()
-	await _frames(60 * 7)
+	await _frames(60 * 3 + 30)
+	var burned := not is_instance_valid(lantern)
+	var late := _block(FestivalPiece.Kind.LANTERN, Vector3(-1.0, 1.76, 0.0), FestivalLevels.LANTERN_SIZE)
+	await _frames(60 * 2 + 10)
+	var late_burned := not is_instance_valid(late)
+	print("Fire: lantern on burning timber burned up: %s, one arriving late: %s" % [burned, late_burned])
+	if not burned or not late_burned:
+		problems.append("fire: lanterns should catch from the wood under them")
+	await _frames(60 * 2)
 	var ok := is_instance_valid(timber) and not timber.burning and not is_instance_valid(bamboo)
 	print("Fire: timber charred and standing, bamboo gone: ", ok)
 	if not ok:

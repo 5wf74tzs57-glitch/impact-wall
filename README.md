@@ -36,7 +36,7 @@ Every hit, whatever produced it, becomes a `HitEvent` (screen position, force, t
 
 ## Lantern Festival test (tower game, gray blocks)
 
-A playable test of the tower game: three levels that try out toppling, rope and fire with plain arrows. Break every lantern to clear a level. Arrows snap thin wood into two real pieces, ropes swing from whichever end is still tied, and fire burns paper, rope and bamboo away but only blackens timber.
+A playable test of the tower game: three levels that try out toppling, rope and fire with plain arrows. Break every lantern to clear a level. Arrows snap thin wood into two real pieces, ropes swing from whichever end is still tied, and fire burns paper, rope and bamboo away but only blackens timber. Lanterns catch fastest of all.
 
 1. In Godot's FileSystem panel, open `games/lantern_festival/lantern_festival.tscn`.
 2. Press **⌘R** on a Mac or **F6** on Windows (or click the clapperboard icon, top right). The normal Play button still runs Target Practice. The scene looks empty in the editor because the code builds it when the game starts.
