@@ -25,6 +25,14 @@
 ## Future games
 Target Practice → brick breaker or bottle stack → a tower-toppling game (cel-shaded, bodies locked to a flat plane, earn and level up ball types, ball types defined as data resources) → sports games (soccer penalties, pitching).
 
+## Lantern Festival (tower game, World 1; gray-block test)
+- Plan and level sketches: the team's "Tower Game — Production Plan" doc. It supersedes "bodies locked to a flat plane" above: the tower game is full 3D.
+- `games/lantern_festival/`: `FestivalPiece` (material rules, fire, breaking), `FestivalRope` (holds pieces frozen until cut, burned or its post moves), `ArrowLauncher` (straight ray-cast arrow; does ImpactBridge's job for arrows), `FestivalLevels` (levels as data), `lantern_festival.gd` (win/lose, stars, settling).
+- Pushing alone doesn't topple towers, even at 6x the Target Practice ball, so arrows split wood thinner than `SPLITS_BELOW`; thicker wood is only shoved.
+- A lantern shot directly is snuffed out and starts no fire; a fallen or crushed one does. Otherwise shooting lanterns beats toppling the tower.
+- Cleared = every lantern broken. Stars: cleared, an arrow left, 75% destroyed. Every level needs a one-arrow 3-star shot and fewer arrows than lanterns.
+- After changing a level or a rule, run `tools/lantern_probe.gd` and `tests/lantern_festival_test.gd` (both with `--fixed-fps 60`). One 15-storey column (60 blocks) falls over by itself; split big towers into columns of about 5 storeys.
+
 ## Blender
 - `tools/blender/impact_wall_tools.py` is a beginner-friendly add-on (Tim is a Blender beginner: keep tips plain) and holds `voronoi_fracture()`, which `tools/blender/make_target_shards.py` also uses.
 - Pre-broken models are .glb files with an `Intact` mesh and a `Shards` empty whose children are the pieces. Every vertex's UV is its spot on the board's face, so one material (e.g. `games/target_practice/bullseye.gdshader`) spans the board and all shards; cut faces use the `Inside` material.
