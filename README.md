@@ -34,6 +34,24 @@ Every hit, whatever produced it, becomes a `HitEvent` (screen position, force, t
 | `addons/impact_core/framework/` | Game framework: `RoundController` (rounds of throws, scores, best score saved on the device) and `GameHud` (start/results screens, status line, score pops) |
 | `games/target_practice/` | Target Practice on an outdoor range: `range_target.gd` (pop-up, mover, walker, peek-from-cover; friendly or not), `target_practice.gd` (the range, the forest, spawning without overlaps, scoring), `person_target.gdshader` / `friendly.gdshader` (target faces) |
 
+## Lantern Festival test (tower game, gray blocks)
+
+A first playable test of the tower game: three levels that try out toppling, rope and fire with plain arrows. Break every lantern to clear a level.
+
+1. In Godot's FileSystem panel, open `games/lantern_festival/lantern_festival.tscn`.
+2. Press **F6** (run this scene). F5 still runs Target Practice.
+3. Click to throw. Keys: **1**, **2**, **3** pick a level, **R** restarts it, **H** shows hub info.
+
+To try it on the iPhone, set **Project Settings → Application → Run → Main Scene** to that scene before exporting, and set it back afterward.
+
+| To change | Edit |
+| --- | --- |
+| Level layouts, arrows per level | `games/lantern_festival/festival_levels.gd` |
+| Weights, burn times, how easily lanterns break | the numbers at the top of `games/lantern_festival/festival_piece.gd` |
+| How hard arrows push | the numbers at the top of `games/lantern_festival/arrow_launcher.gd` |
+
+`tools/lantern_probe.gd` throws an arrow at every spot on a level and prints what each one did. Use it after changing a level to see whether it's too easy or has no good shot.
+
 ## Settings worth knowing
 
 - **Physics:** Jolt, at 60 ticks per second
@@ -116,6 +134,7 @@ Two automatic tests, run from the project folder with no window needed:
 - `tests/target_alignment_test.gd`: the hit area matches the drawn target, and throws at every ring score the printed number and break the right part.
 - `tests/spawn_test.gd`: let targets appear on their own (sped up) and check none ever overlap on screen or hide behind a bale; then hit a walker.
 - `tests/round_test.gd`: play a full 10-throw round and check the results screen and saved best score.
+- `tests/lantern_festival_test.gd`: each tower stands for 30 seconds by itself, one good arrow clears each level at soft, medium and hard throws, and shooting only lanterns never wins. Add `--fixed-fps 60` to run it fast.
 - `tests/udp_test.gd`: pretend to be the hub and check the game connects, answers, and turns hits into throws.
 
 
