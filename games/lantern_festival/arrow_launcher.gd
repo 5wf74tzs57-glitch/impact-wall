@@ -5,19 +5,22 @@ extends Node3D
 ## ball: the projected wall is still the camera's view.
 ##
 ## What the arrow does depends on what it meets: it goes through paper, cuts
-## rope, snuffs out lanterns, splits thin wood, shoves thick wood and sticks in
-## it, and glances off stone.
+## rope, snuffs out lanterns, snaps thin wood in two, shoves thick wood and
+## sticks in it, and glances off stone.
 
 ## The arrow has stopped or left the scene.
 signal landed
 
-## Push given to thick wood and stone, in newton-seconds. Twice the Target
+## Push given to whatever it hits, in newton-seconds. Twice the Target
 ## Practice ball; a real arrow carries about 1.5. Pushing alone doesn't topple
 ## towers, even at 6 times that ball (tested with tools/lantern_probe.gd),
-## which is why arrows split thin wood.
+## which is why arrows snap thin wood.
 @export var min_punch: float = 14.0
 @export var max_punch: float = 30.0
 @export var speed: float = 45.0
+## Extra push on the broken ends when wood snaps, so a snapped post is
+## knocked out from under its load, not left standing on its own stump.
+@export var snap_kick: float = 1.0
 ## Share of the punch that reaches stone.
 @export var stone_share: float = 0.5
 
@@ -68,7 +71,7 @@ func _on_hit(event: HitEvent) -> void:
 		camera.project_ray_origin(event.screen_pos) + direction * 10.0)
 	_flying.append({
 		"node": node, "tip": camera.project_ray_origin(event.screen_pos), "direction": direction,
-		"punch": lerpf(min_punch, max_punch, event.force), "travelled": 0.0, "passed": [] as Array[RID],
+		"punch": lerpf(min_punch, max_punch, event.force), "travelled": 0.0, "cut": false, "passed": [] as Array[RID],
 	})
 	shot.emit(event)
 
@@ -88,13 +91,17 @@ func _fly(arrow: Dictionary, distance: float) -> bool:
 	while true:
 		var query := PhysicsRayQueryParameters3D.create(arrow["tip"], end)
 		query.collide_with_areas = true
+		query.collision_mask = FestivalPiece.LAYER_PIECES | FestivalPiece.LAYER_SCENERY | FestivalPiece.LAYER_ROPE_AIM
 		query.exclude = arrow["passed"]
 		var hit := get_world_3d().direct_space_state.intersect_ray(query)
 		if hit.is_empty():
 			break
 		var point: Vector3 = hit["position"]
-		if hit["collider"] is FestivalRope:
-			(hit["collider"] as FestivalRope).release()
+		if hit["collider"] is Area3D:  # The aiming area around a length of rope.
+			var link := (hit["collider"] as Area3D).get_parent() as FestivalPiece
+			if not arrow["cut"]:  # One arrow cuts a rope once, not every length it brushes.
+				arrow["cut"] = true
+				link.remove()
 			(arrow["passed"] as Array[RID]).append(hit["rid"])
 			continue
 		var piece := hit["collider"] as FestivalPiece
@@ -112,9 +119,8 @@ func _fly(arrow: Dictionary, distance: float) -> bool:
 				node.queue_free()
 				return true
 			_:
-				if piece.splits():
-					piece.remove()
-					node.queue_free()
+				if piece.snaps():
+					_stick(node, piece.snap(point, direction * arrow["punch"] * snap_kick), point)
 					return true
 				_shove(piece, point, direction * arrow["punch"])
 				_stick(node, piece, point)

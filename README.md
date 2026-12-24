@@ -36,10 +36,10 @@ Every hit, whatever produced it, becomes a `HitEvent` (screen position, force, t
 
 ## Lantern Festival test (tower game, gray blocks)
 
-A first playable test of the tower game: three levels that try out toppling, rope and fire with plain arrows. Break every lantern to clear a level.
+A playable test of the tower game: three levels that try out toppling, rope and fire with plain arrows. Break every lantern to clear a level. Arrows snap thin wood into two real pieces, ropes swing from whichever end is still tied, and fire burns paper, rope and bamboo away but only blackens timber.
 
 1. In Godot's FileSystem panel, open `games/lantern_festival/lantern_festival.tscn`.
-2. Press **F6** (run this scene). F5 still runs Target Practice.
+2. Press **⌘R** on a Mac or **F6** on Windows (or click the clapperboard icon, top right). The normal Play button still runs Target Practice. The scene looks empty in the editor because the code builds it when the game starts.
 3. Click to throw. Keys: **1**, **2**, **3** pick a level, **R** restarts it, **H** shows hub info.
 
 To try it on the iPhone, set **Project Settings → Application → Run → Main Scene** to that scene before exporting, and set it back afterward.
@@ -134,7 +134,7 @@ Two automatic tests, run from the project folder with no window needed:
 - `tests/target_alignment_test.gd`: the hit area matches the drawn target, and throws at every ring score the printed number and break the right part.
 - `tests/spawn_test.gd`: let targets appear on their own (sped up) and check none ever overlap on screen or hide behind a bale; then hit a walker.
 - `tests/round_test.gd`: play a full 10-throw round and check the results screen and saved best score.
-- `tests/lantern_festival_test.gd`: each tower stands for 30 seconds by itself, one good arrow clears each level at soft, medium and hard throws, and shooting only lanterns never wins. Add `--fixed-fps 60` to run it fast.
+- `tests/lantern_festival_test.gd`: each tower stands for 30 seconds by itself, two good arrows clear each level at soft, medium and hard throws, and shooting only lanterns never wins. Also checks snapping, swinging ropes and charring. Add `--fixed-fps 60` to run it fast.
 - `tests/udp_test.gd`: pretend to be the hub and check the game connects, answers, and turns hits into throws.
 
 

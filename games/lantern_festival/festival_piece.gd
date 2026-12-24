@@ -1,37 +1,59 @@
 class_name FestivalPiece
 extends RigidBody3D
-## One building piece of a festival tower: paper, bamboo, timber, stone or a
-## lantern. Knows how heavy it is, what an arrow does to it, how it burns, and
-## (for lanterns) when it breaks.
+## One building piece of a festival tower: paper, bamboo, timber, stone, a
+## lantern, or one short length of rope. Knows how heavy it is, what an arrow
+## does to it, how it burns, and (for lanterns) when it breaks.
 ##
 ## Fire follows fixed rules, not a simulation: a burning piece lights the
-## flammable pieces touching it after `spread` seconds, and is gone after
-## `burn` seconds. Fire doesn't break lanterns by itself: they break when what
+## flammable pieces touching it after `spread` seconds. After `burn` seconds
+## paper, rope and bamboo are gone; timber goes out, blackened but standing.
+## Fire weakens each time it spreads, so it can't eat a whole tower. Fire doesn't break lanterns by itself: they break when what
 ## they stand on burns away and they fall, so the collapse is the payoff.
 
-enum Kind { PAPER, BAMBOO, TIMBER, STONE, LANTERN }
+enum Kind { PAPER, BAMBOO, TIMBER, STONE, LANTERN, ROPE }
 
 ## The piece has broken or burned away (it frees itself right after).
 signal gone(piece: FestivalPiece)
+## The piece has snapped, and `half` is one of its two halves (sent twice).
+signal snapped(half: FestivalPiece)
 
 ## density is in kg per cubic meter, far lighter than real materials so one
-## arrow can shift a tower. burn 0 = doesn't burn.
+## arrow can shift a tower. burn 0 = doesn't burn. chars = survives its fire.
 const RULES := {
 	Kind.PAPER: {"density": 4.0, "friction": 0.6, "burn": 2.0, "spread": 0.5, "color": Color(0.86, 0.85, 0.80)},
 	Kind.BAMBOO: {"density": 14.0, "friction": 0.5, "burn": 4.0, "spread": 1.0, "color": Color(0.58, 0.64, 0.50)},
-	Kind.TIMBER: {"density": 28.0, "friction": 0.6, "burn": 6.0, "spread": 1.5, "color": Color(0.55, 0.49, 0.44)},
+	Kind.TIMBER: {"density": 28.0, "friction": 0.6, "burn": 6.0, "spread": 1.5, "chars": true, "color": Color(0.55, 0.49, 0.44)},
 	Kind.STONE: {"density": 90.0, "friction": 0.7, "burn": 0.0, "spread": 0.0, "color": Color(0.42, 0.43, 0.46)},
 	Kind.LANTERN: {"density": 8.0, "friction": 0.5, "burn": 0.0, "spread": 0.0, "color": Color(1.0, 0.62, 0.18)},
+	Kind.ROPE: {"density": 60.0, "friction": 0.6, "burn": 2.0, "spread": 0.4, "color": Color(0.80, 0.68, 0.45)},
 }
 ## A lantern breaks when something changes its speed this suddenly (m/s): a
 ## drop of about 20 cm, or a block landing on it.
 const LANTERN_BREAK_SPEED := 1.8
+## A standing lantern that ends up this much lower breaks however softly it
+## landed, so a good shot isn't spoiled by a lucky lantern (meters).
+const LANTERN_FALL := 0.5
 ## How close counts as touching, for fire (meters).
 const TOUCH := 0.06
 ## A breaking lantern lights flammable pieces within this distance (meters).
 const LANTERN_FIRE_REACH := 0.4
-## Arrows split wood thinner than this (meters). Thicker wood only gets shoved.
-const SPLITS_BELOW := 0.45
+## How many times fire can jump from piece to piece after a lantern lights the
+## first one.
+const LANTERN_HEAT := 2
+## Length of wood lost to splinters where a piece snaps (meters).
+const SNAP_GAP := 0.08
+## Neither half may be shorter than this (meters).
+const SHORTEST_HALF := 0.2
+
+# Collision layers. Rope only bumps into the ground and fixed scenery.
+const LAYER_PIECES := 1
+const LAYER_ROPE := 2
+const LAYER_SCENERY := 4
+## The generous invisible area around a rope that arrows aim at.
+const LAYER_ROPE_AIM := 8
+
+## Arrows snap wood thinner than this (meters). Thicker wood only gets shoved.
+const SNAPS_BELOW := 0.45
 ## Moved this far or tilted this much = knocked down (for the destruction score).
 const MOVED := 0.5
 const TILTED_DEG := 40.0
@@ -40,8 +62,12 @@ var kind: Kind
 var size: Vector3
 var burning := false
 var is_gone := false
+## Hung on a rope, so hanging lower after a cut doesn't count as a fall.
+var on_rope := false
 
 var _start: Transform3D
+var _heat := 0
+var _burned_out := false
 var _burn_time := 0.0
 var _has_spread := false
 var _last_velocity := Vector3.ZERO
@@ -84,6 +110,9 @@ func _ready() -> void:
 		contact_monitor = true
 		max_contacts_reported = 6
 	else:
+		if kind == Kind.ROPE:
+			collision_layer = LAYER_ROPE
+			collision_mask = LAYER_SCENERY
 		var box := BoxShape3D.new()
 		box.size = size
 		shape.shape = box
@@ -101,10 +130,12 @@ func is_flammable() -> bool:
 
 
 ## Start burning (does nothing to stone, or if already alight).
-func ignite() -> void:
-	if burning or is_gone or not is_flammable():
+## `heat` is how many more times this fire can spread.
+func ignite(heat := LANTERN_HEAT) -> void:
+	if burning or is_gone or _burned_out or not is_flammable():
 		return
 	burning = true
+	_heat = heat
 	_burn_time = 0.0
 	_has_spread = false
 	_flames = _make_flames()
@@ -119,10 +150,70 @@ func extinguish() -> void:
 	_flames.queue_free()
 
 
-## Can one arrow split this piece?
-func splits() -> bool:
+## Can one arrow snap this piece?
+func snaps() -> bool:
 	return (kind == Kind.BAMBOO or kind == Kind.TIMBER) \
-		and minf(size.x, minf(size.y, size.z)) < SPLITS_BELOW
+		and minf(size.x, minf(size.y, size.z)) < SNAPS_BELOW \
+		and size[size.max_axis_index()] > SHORTEST_HALF * 2.0 + SNAP_GAP
+
+
+## Break in two across the long side, at `point` (world). Both halves are real
+## pieces that carry on moving; `punch` (newton-seconds) kicks the broken ends.
+## Returns the half with more left of it.
+func snap(point: Vector3, punch: Vector3) -> FestivalPiece:
+	var axis := size.max_axis_index()
+	var half_length := size[axis] / 2.0
+	var reach := half_length - SHORTEST_HALF - SNAP_GAP / 2.0
+	var at := clampf(to_local(point)[axis], -reach, reach)
+	is_gone = true
+	collision_layer = 0
+	collision_mask = 0
+	var biggest: FestivalPiece = null
+	for side: float in [-1.0, 1.0]:
+		var length := half_length + side * -at - SNAP_GAP / 2.0
+		var half_size := size
+		half_size[axis] = length
+		var offset := Vector3.ZERO
+		offset[axis] = side * (half_length - length / 2.0)
+		var half := FestivalPiece.create(kind, Vector3.ZERO, half_size)
+		half.transform = transform * Transform3D(Basis(), offset)
+		get_parent().add_child(half)
+		half._add_jagged_end(axis, -side)
+		half.linear_velocity = linear_velocity
+		half.angular_velocity = angular_velocity
+		half.apply_impulse(punch / 2.0, point - half.global_position)
+		half._burned_out = _burned_out
+		half._material.albedo_color = _material.albedo_color
+		if burning:
+			half.ignite(_heat)
+			half._burn_time = _burn_time
+			half._has_spread = _has_spread
+		snapped.emit(half)
+		if biggest == null or length > biggest.size[axis]:
+			biggest = half
+	_burst(_material.albedo_color, 12)
+	gone.emit(self)
+	queue_free()
+	return biggest
+
+
+## Uneven slivers on the broken end (for looks only).
+func _add_jagged_end(axis: int, side: float) -> void:
+	var across := (axis + 1) % 3
+	for i in 4:
+		var sliver_size := size * 0.98
+		sliver_size[across] = size[across] / 4.0
+		sliver_size[axis] = [0.10, 0.04, 0.13, 0.06][i if side > 0.0 else 3 - i]
+		var at := Vector3.ZERO
+		at[across] = (i - 1.5) * size[across] / 4.0
+		at[axis] = side * size[axis] / 2.0
+		var sliver := MeshInstance3D.new()
+		var mesh := BoxMesh.new()
+		mesh.size = sliver_size
+		sliver.mesh = mesh
+		sliver.material_override = _material
+		sliver.position = at
+		add_child(sliver)
 
 
 ## Break or burn away now. A `snuffed` lantern (shot by an arrow) goes out
@@ -152,7 +243,7 @@ func is_destroyed() -> bool:
 
 
 func is_still() -> bool:
-	return freeze or sleeping or (linear_velocity.length() < 0.12 and angular_velocity.length() < 0.25)
+	return sleeping or (linear_velocity.length() < 0.12 and angular_velocity.length() < 0.25)
 
 
 ## Other pieces within `reach` meters of this one's surface.
@@ -184,25 +275,32 @@ func _burn(delta: float) -> void:
 	_burn_time += delta
 	var rules: Dictionary = RULES[kind]
 	_material.albedo_color = (rules["color"] as Color).lerp(Color(0.08, 0.06, 0.05), clampf(_burn_time / rules["burn"], 0.0, 1.0))
-	if not _has_spread and _burn_time >= rules["spread"]:
+	if not _has_spread and _heat > 0 and _burn_time >= rules["spread"]:
 		_has_spread = true
 		for piece in touching_pieces(TOUCH):
-			piece.ignite()
+			# Rope burns like a fuse, without using up the fire's heat.
+			piece.ignite(_heat if kind == Kind.ROPE and piece.kind == Kind.ROPE else _heat - 1)
 	if _burn_time >= rules["burn"]:
-		remove()
+		if rules.has("chars"):
+			_burned_out = true
+			extinguish()
+		else:
+			remove()
 
 
 ## Did something just jolt this lantern hard: a landing, or a block on top?
 func _was_struck() -> bool:
 	var jolt := (linear_velocity - _last_velocity).length()
 	_last_velocity = linear_velocity
-	if jolt > LANTERN_BREAK_SPEED:
-		return true
 	# A lantern on the ground can't be moved by a block landing on it, so also
 	# check how hard its neighbors are pressing.
 	var state := PhysicsServer3D.body_get_direct_state(get_rid())
-	if state == null:
-		return false
+	if state == null or state.get_contact_count() == 0:
+		return false  # Swinging hard on a rope doesn't break it; hitting something does.
+	if jolt > LANTERN_BREAK_SPEED:
+		return true
+	if not on_rope and _start.origin.y - global_position.y > LANTERN_FALL and linear_velocity.length() < 0.3:
+		return true  # Rode the wreck down gently, but it still fell.
 	for i in state.get_contact_count():
 		if state.get_contact_impulse(i).length() / mass > LANTERN_BREAK_SPEED:
 			return true

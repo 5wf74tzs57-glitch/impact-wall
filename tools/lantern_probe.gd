@@ -6,6 +6,7 @@ extends SceneTree
 ##   godot --headless --path . --fixed-fps 60 -s res://tools/lantern_probe.gd
 ##
 ## Add "-- 1 2.5" to probe only level 1 with arrows 2.5 times as strong.
+## A third number tries a different snap_kick.
 ##
 ## Each cell shows lanterns broken, then destruction in tens of percent
 ## (3/7 = 3 lanterns, 70%). "." = nothing happened.
@@ -33,13 +34,15 @@ func _run() -> void:
 		var launcher: ArrowLauncher = game.get("_launcher")
 		launcher.min_punch *= float(args[1])
 		launcher.max_punch *= float(args[1])
+	if args.size() > 2:
+		(game.get("_launcher") as ArrowLauncher).snap_kick = float(args[2])
 	for level: int in levels:
 		var tries := 0
 		var clears := 0
 		print("\nLevel: ", FestivalLevels.LEVELS[level]["name"])
 		for row in range(13, -1, -1):
 			var line := ""
-			for col in range(-14, 12):
+			for col in range(-14, 14):
 				var target := Vector3(col * 0.25, row * 0.25 + 0.12, -7.6)
 				game.load_level(level)
 				await _frames(20)

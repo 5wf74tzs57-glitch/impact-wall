@@ -17,6 +17,8 @@ const STAGE_Z := -8.0
 ## a shot (game seconds).
 const MAX_SETTLE := 10.0
 const FIRE_LIMIT := 8.0
+## Lanterns still swinging on a rope don't hold up the next shot after this.
+const SWING_WAIT := 2.5
 ## Everything must be still for this long to count as settled.
 const STILL_FOR := 0.5
 const DEMOLISHED := 0.75
@@ -36,6 +38,8 @@ var _hud: GameHud
 var _stage: Node3D
 var _pieces: Array[FestivalPiece] = []
 var _structure: Array[FestivalPiece] = []
+var _hanging: Array[FestivalPiece] = []
+var _breakable_count := 0
 var _in_flight := 0
 var _since_shot := 0.0
 var _still_for := 0.0
@@ -81,6 +85,7 @@ func load_level(index: int) -> void:
 	add_child(_stage)
 	_pieces.clear()
 	_structure.clear()
+	_hanging.clear()
 	_in_flight = 0
 	_destroyed_when_gone = 0
 	var data: Dictionary = FestivalLevels.LEVELS[level]
@@ -88,22 +93,28 @@ func load_level(index: int) -> void:
 	for p: Array in data["pieces"]:
 		var size := Vector3(p[4], p[5], p[6])
 		_structure.append(_add_piece(p[0], Vector3(p[1], p[2] + size.y / 2.0, p[3]), size))
-	var lanterns: Array[FestivalPiece] = []
+	_breakable_count = 0
+	for piece in _structure:
+		_breakable_count += int(piece.kind != FestivalPiece.Kind.STONE)
+	var lantern_count := 0
 	for l: Array in data["lanterns"]:
 		var size := FestivalLevels.LANTERN_SIZE
-		lanterns.append(_add_piece(FestivalPiece.Kind.LANTERN, Vector3(l[0], l[1] + size.y / 2.0, l[2]), size))
-	lanterns_left = lanterns.size()
+		_add_piece(FestivalPiece.Kind.LANTERN, Vector3(l[0], l[1] + size.y / 2.0, l[2]), size)
+		lantern_count += 1
 	for s: Array in data.get("scenery", []):
 		_add_scenery(Vector3(s[0], s[1] + s[4] / 2.0, s[2]), Vector3(s[3], s[4], s[5]))
 	for r: Dictionary in data.get("ropes", []):
-		var held: Array[FestivalPiece] = []
-		for i: int in r["holds"]:
-			held.append(lanterns[i])
-		var tied: Array[FestivalPiece] = []
-		for i: int in r["tied_to"]:
-			tied.append(_structure[i])
-		# Rope ends are written relative to the stage, like everything else.
-		_stage.add_child(FestivalRope.create(r["lines"], r["knots"], held, tied))
+		var rope := FestivalRope.new()
+		rope.add_piece = _add_piece
+		_stage.add_child(rope)
+		var tied: FestivalPiece = _structure[r["tied_to"]]
+		if r.has("to"):
+			rope.string_between(r["from"], r["to"], tied, tied, r["sag"], r["hangs"])
+		else:
+			rope.hang_down(r["from"], tied, r["drop"], true)
+		_hanging.append_array(rope.lanterns)
+		lantern_count += rope.lanterns.size()
+	lanterns_left = lantern_count
 	state = State.INTRO
 	_panel_age = PANEL_DELAY
 	_hud.set_status("")
@@ -117,13 +128,13 @@ func start() -> void:
 	_update_status()
 
 
-## Share of the structure knocked down, broken or burned, 0 to 1.
+## Share of the structure (leaving out stone) knocked down, broken or burned, 0 to 1.
 func destruction() -> float:
 	var down := _destroyed_when_gone
 	for piece in _structure:
-		if is_instance_valid(piece) and not piece.is_gone and piece.is_destroyed():
+		if is_instance_valid(piece) and piece.kind != FestivalPiece.Kind.STONE and not piece.is_gone and piece.is_destroyed():
 			down += 1
-	return float(down) / maxf(_structure.size(), 1.0)
+	return float(down) / maxf(_breakable_count, 1.0)
 
 
 func _physics_process(delta: float) -> void:
@@ -150,7 +161,11 @@ func _is_still() -> bool:
 	if _in_flight > 0:
 		return false
 	for piece in _pieces:
-		if piece.burning or not piece.is_still():
+		if piece.burning:
+			return false
+		if piece.kind == FestivalPiece.Kind.ROPE or (piece in _hanging and _since_shot > SWING_WAIT):
+			continue
+		if not piece.is_still():
 			return false
 	return true
 
@@ -177,8 +192,9 @@ func _on_piece_gone(piece: FestivalPiece) -> void:
 	# Sleeping pieces don't notice when their support disappears, so wake them.
 	for other in _pieces:
 		other.sleeping = false
-	if piece.kind != FestivalPiece.Kind.LANTERN:
+	if piece in _structure:  # Halves of a snapped piece don't count twice.
 		_destroyed_when_gone += 1
+	if piece.kind != FestivalPiece.Kind.LANTERN:
 		return
 	lanterns_left -= 1
 	if lanterns_left == 0:
@@ -230,13 +246,21 @@ func _add_piece(kind: FestivalPiece.Kind, center: Vector3, size: Vector3) -> Fes
 	var piece := FestivalPiece.create(kind, center, size)
 	_stage.add_child(piece)
 	_pieces.append(piece)
-	piece.gone.connect(_on_piece_gone)
+	_track(piece)
 	return piece
+
+
+func _track(piece: FestivalPiece) -> void:
+	piece.gone.connect(_on_piece_gone)
+	piece.snapped.connect(func(half: FestivalPiece) -> void:
+		_pieces.append(half)
+		_track(half))
 
 
 func _add_scenery(center: Vector3, size: Vector3, color := Color(0.42, 0.43, 0.46), parent: Node3D = _stage) -> void:
 	var body := StaticBody3D.new()
 	body.position = center
+	body.collision_layer = FestivalPiece.LAYER_PIECES | FestivalPiece.LAYER_SCENERY
 	var shape := CollisionShape3D.new()
 	var box := BoxShape3D.new()
 	box.size = size

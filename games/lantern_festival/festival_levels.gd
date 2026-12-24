@@ -7,67 +7,67 @@ extends RefCounted
 ## the stage.
 ##
 ## pieces:  [kind, x, y, z, width, height, depth]
-## lanterns: [x, y, z]
+## lanterns: [x, y, z]  standing on something
 ## scenery: [x, y, z, width, height, depth]  fixed stone that never moves and
 ##          doesn't count toward destruction
-## ropes:   lines [from, to], knots to aim at, which lanterns (by number) it
-##          holds, and which pieces (by number) it's tied to
+## ropes:   each brings its own lanterns, and is tied to one piece (by number).
+##          Either strung "from" one point "to" another, sagging by "sag", with
+##          "hangs" of [how far along 0 to 1, drop in meters]; or hanging
+##          straight down "from" a point by "drop", with one lantern.
 
 const LANTERN_SIZE := Vector3(0.4, 0.5, 0.4)
 
 const P := FestivalPiece.Kind.PAPER
 const B := FestivalPiece.Kind.BAMBOO
 const T := FestivalPiece.Kind.TIMBER
+const S := FestivalPiece.Kind.STONE
 
 const LEVELS := [
 	{
-		"name": "Timber!", "arrows": 2,
+		"name": "Timber!", "arrows": 3,
 		"hint": "Knock out what's holding it up",
+		# Two towers: one good shot for each leaves an arrow to spare.
 		"pieces": [
-			[T, -0.8, 0.0, 0.0, 0.34, 1.25, 1.1], [T, 0.8, 0.0, 0.0, 0.34, 1.25, 1.1],
-			[T, 0.0, 1.25, 0.0, 2.5, 0.28, 1.3],
-			[T, -0.62, 1.53, 0.0, 0.3, 1.1, 1.0], [T, 0.62, 1.53, 0.0, 0.3, 1.1, 1.0],
-			[T, 0.0, 2.63, 0.0, 2.1, 0.25, 1.15],
+			[T, -1.9, 0.0, 0.0, 0.26, 1.25, 0.5], [T, -0.7, 0.0, 0.0, 0.26, 1.25, 0.5],
+			[T, -1.3, 1.25, 0.0, 1.8, 0.26, 0.9],
+			[T, -1.75, 1.51, 0.0, 0.24, 1.1, 0.5], [T, -0.85, 1.51, 0.0, 0.24, 1.1, 0.5],
+			[T, -1.3, 2.61, 0.0, 1.5, 0.24, 0.8],
+			[T, 0.6, 0.0, 0.0, 0.26, 1.25, 0.5], [T, 1.8, 0.0, 0.0, 0.26, 1.25, 0.5],
+			[T, 1.2, 1.25, 0.0, 1.8, 0.26, 0.9],
 		],
-		"lanterns": [[-0.65, 2.88, 0.0], [0.0, 2.88, 0.0], [0.65, 2.88, 0.0]],
+		"lanterns": [[-1.65, 2.85, 0.0], [-0.95, 2.85, 0.0], [0.8, 1.51, 0.0], [1.6, 1.51, 0.0]],
 	},
 	{
-		"name": "Cut the Rope", "arrows": 2,
-		"hint": "Aim for a knot",
+		"name": "Cut the Rope", "arrows": 3,
+		"hint": "Cut it and see what swings",
+		# Stone frame, so only the rope matters. Lanterns that fall light the paper.
 		"pieces": [
-			[T, -2.6, 0.0, 0.0, 0.34, 2.9, 0.5], [T, 2.6, 0.0, 0.0, 0.34, 2.9, 0.5],
-			[T, 0.0, 2.9, 0.0, 5.9, 0.22, 0.5],
-			[B, -1.6, 3.12, 0.0, 0.5, 0.3, 0.4], [B, 1.6, 3.12, 0.0, 0.5, 0.3, 0.4],
+			[S, -2.6, 0.0, 0.0, 0.34, 2.9, 0.7], [S, 2.6, 0.0, 0.0, 0.34, 2.9, 0.7],
+			[S, 0.0, 2.9, 0.0, 5.9, 0.22, 0.7],
+			[P, -1.0, 0.0, 0.0, 1.0, 0.5, 0.9], [P, 0.0, 0.0, 0.0, 1.0, 0.5, 0.9], [P, 1.0, 0.0, 0.0, 1.0, 0.5, 0.9],
 		],
-		"lanterns": [[-1.5, 1.75, 0.0], [0.0, 1.75, 0.0], [1.5, 1.75, 0.0]],
-		"scenery": [[0.0, 0.0, 0.0, 4.0, 0.3, 1.2]],
-		"ropes": [{
-			"lines": [
-				[Vector3(-2.6, 2.7, 0.3), Vector3(2.6, 2.7, 0.3)],
-				[Vector3(-1.5, 2.7, 0.3), Vector3(-1.5, 2.25, 0.0)],
-				[Vector3(0.0, 2.7, 0.3), Vector3(0.0, 2.25, 0.0)],
-				[Vector3(1.5, 2.7, 0.3), Vector3(1.5, 2.25, 0.0)],
-			],
-			"knots": [Vector3(-2.6, 2.7, 0.3), Vector3(2.6, 2.7, 0.3)],
-			"holds": [0, 1, 2], "tied_to": [0, 1],
-		}],
+		"lanterns": [],
+		"ropes": [
+			{"tied_to": 2, "from": Vector3(-2.3, 2.85, 0.0), "to": Vector3(-0.2, 2.85, 0.0), "sag": 0.35,
+				"hangs": [[0.3, 0.3], [0.7, 0.3]]},
+			{"tied_to": 2, "from": Vector3(0.2, 2.85, 0.0), "to": Vector3(2.3, 2.85, 0.0), "sag": 0.35,
+				"hangs": [[0.3, 0.3], [0.7, 0.3]]},
+		],
 	},
 	{
-		"name": "Catching Fire", "arrows": 2,
-		"hint": "A broken lantern lights what it lands on",
+		"name": "Catching Fire", "arrows": 3,
+		"hint": "A fallen lantern lights what it lands on",
+		# Fire burns through the bamboo legs; the stone pillar is out of its reach.
 		"pieces": [
 			[T, -3.2, 0.0, -0.65, 0.3, 2.7, 0.5], [T, -1.15, 0.0, -0.65, 0.3, 2.7, 0.5],
 			[T, -2.17, 2.7, -0.5, 2.5, 0.22, 1.1],
 			[P, -1.95, 0.0, 0.0, 1.88, 0.6, 0.8],
-			[B, -0.85, 0.0, 0.4, 0.3, 1.6, 0.3], [B, 2.0, 0.0, 0.4, 0.3, 1.6, 0.3],
-			[B, -0.85, 0.0, -0.2, 0.3, 1.6, 0.3], [B, 2.0, 0.0, -0.2, 0.3, 1.6, 0.3],
-			[B, 0.58, 1.6, 0.1, 3.4, 0.25, 1.1],
+			[B, -0.85, 0.0, 0.4, 0.3, 1.6, 0.3], [B, -0.85, 0.0, -0.2, 0.3, 1.6, 0.3],
+			[S, 1.4, 0.0, 0.1, 0.4, 1.6, 0.9],
+			[T, 0.28, 1.6, 0.1, 2.8, 0.46, 1.1],
+			[S, 2.9, 0.0, 0.1, 0.5, 1.1, 0.7],
 		],
-		"lanterns": [[-2.1, 1.55, 0.0], [-0.4, 1.85, 0.1], [0.58, 1.85, 0.1], [1.56, 1.85, 0.1]],
-		"ropes": [{
-			"lines": [[Vector3(-2.1, 2.7, 0.0), Vector3(-2.1, 2.05, 0.0)]],
-			"knots": [Vector3(-2.1, 2.4, 0.0)],
-			"holds": [0], "tied_to": [2],
-		}],
+		"lanterns": [[-0.7, 2.06, 0.1], [0.28, 2.06, 0.1], [1.26, 2.06, 0.1], [2.9, 1.1, 0.1]],
+		"ropes": [{"tied_to": 2, "from": Vector3(-2.1, 2.7, 0.0), "drop": 0.6}],
 	},
 ]

@@ -27,10 +27,11 @@ Target Practice → brick breaker or bottle stack → a tower-toppling game (cel
 
 ## Lantern Festival (tower game, World 1; gray-block test)
 - Plan and level sketches: the team's "Tower Game — Production Plan" doc. It supersedes "bodies locked to a flat plane" above: the tower game is full 3D.
-- `games/lantern_festival/`: `FestivalPiece` (material rules, fire, breaking), `FestivalRope` (holds pieces frozen until cut, burned or its post moves), `ArrowLauncher` (straight ray-cast arrow; does ImpactBridge's job for arrows), `FestivalLevels` (levels as data), `lantern_festival.gd` (win/lose, stars, settling).
-- Pushing alone doesn't topple towers, even at 6x the Target Practice ball, so arrows split wood thinner than `SPLITS_BELOW`; thicker wood is only shoved.
+- `games/lantern_festival/`: `FestivalPiece` (material rules, fire, snapping, breaking), `FestivalRope` (a chain of short pieces joined by pin joints; bigger invisible `LAYER_ROPE_AIM` areas around it are what arrows hit), `ArrowLauncher` (straight ray-cast arrow; does ImpactBridge's job for arrows), `FestivalLevels` (levels as data), `lantern_festival.gd` (win/lose, stars, settling).
+- Pushing alone doesn't topple towers, even at 6x the Target Practice ball, so arrows snap wood thinner than `SNAPS_BELOW` into two real halves (Tim didn't like it shattering). Use slim posts: a snapped wide board just drops back onto its own stump.
+- Fire: paper, rope and bamboo burn away; timber chars and stays. It jumps at most `LANTERN_HEAT` times after the first piece, so it can't eat a whole level.
 - A lantern shot directly is snuffed out and starts no fire; a fallen or crushed one does. Otherwise shooting lanterns beats toppling the tower.
-- Cleared = every lantern broken. Stars: cleared, an arrow left, 75% destroyed. Every level needs a one-arrow 3-star shot and fewer arrows than lanterns.
+- Cleared = every lantern broken. Stars: cleared, an arrow left, 75% destroyed. Every level needs a two-arrow 3-star route, almost no one-arrow wins, and fewer arrows than lanterns.
 - After changing a level or a rule, run `tools/lantern_probe.gd` and `tests/lantern_festival_test.gd` (both with `--fixed-fps 60`). One 15-storey column (60 blocks) falls over by itself; split big towers into columns of about 5 storeys.
 
 ## Blender
